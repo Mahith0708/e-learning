@@ -6,84 +6,90 @@ import toast, { Toaster } from "react-hot-toast";
 const UserContext = createContext();
 
 export const UserContextProvider = ({ children }) => {
-  const [user, setUser] = useState([]);
+  const [user, setUser] = useState(null);
   const [isAuth, setIsAuth] = useState(false);
   const [btnLoading, setBtnLoading] = useState(false);
   const [loading, setLoading] = useState(true);
 
+  // ------------------ LOGIN ------------------
   async function loginUser(email, password, navigate, fetchMyCourse) {
     setBtnLoading(true);
     try {
-      const { data } = await axios.post(`${server}/api/user/login`, {
-        email,
-        password,
-      });
+      const { data } = await axios.post(`${server}/api/user/login`, { email, password });
 
-      toast.success(data.message);
       localStorage.setItem("token", data.token);
       setUser(data.user);
       setIsAuth(true);
+      toast.success(data.message);
+
       setBtnLoading(false);
       navigate("/");
-      fetchMyCourse();
+      if (fetchMyCourse) fetchMyCourse();
     } catch (error) {
       setBtnLoading(false);
       setIsAuth(false);
-      toast.error(error.response.data.message);
+      toast.error(error.response?.data?.message || "Login failed");
     }
   }
 
+  // ------------------ REGISTER ------------------
   async function registerUser(name, email, password, navigate) {
     setBtnLoading(true);
     try {
-      const { data } = await axios.post(`${server}/api/user/register`, {
-        name,
-        email,
-        password,
-      });
+      const { data } = await axios.post(`${server}/api/user/register`, { name, email, password });
 
-      toast.success(data.message);
       localStorage.setItem("activationToken", data.activationToken);
+      toast.success(data.message);
+
       setBtnLoading(false);
       navigate("/verify");
     } catch (error) {
       setBtnLoading(false);
-      toast.error(error.response.data.message);
+      toast.error(error.response?.data?.message || "Registration failed");
     }
   }
 
+  // ------------------ VERIFY OTP ------------------
   async function verifyOtp(otp, navigate) {
     setBtnLoading(true);
     const activationToken = localStorage.getItem("activationToken");
+
     try {
-      const { data } = await axios.post(`${server}/api/user/verify`, {
-        otp,
-        activationToken,
-      });
+      const { data } = await axios.post(`${server}/api/user/verify`, { otp, activationToken });
 
       toast.success(data.message);
+      localStorage.removeItem("activationToken");
       navigate("/login");
-      localStorage.clear();
       setBtnLoading(false);
     } catch (error) {
-      toast.error(error.response.data.message);
+      toast.error(error.response?.data?.message || "OTP verification failed");
       setBtnLoading(false);
     }
   }
 
+  // ------------------ FETCH USER ------------------
   async function fetchUser() {
+    const token = localStorage.getItem("token");
+    if (!token) {
+      setUser(null);
+      setIsAuth(false);
+      setLoading(false);
+      return;
+    }
+
     try {
       const { data } = await axios.get(`${server}/api/user/me`, {
-        headers: {
-          token: localStorage.getItem("token"),
-        },
-      });
+  headers: { token: localStorage.getItem("token") }
+});
 
-      setIsAuth(true);
+
       setUser(data.user);
+      setIsAuth(true);
       setLoading(false);
     } catch (error) {
-      console.log(error);
+      console.log("fetchUser error:", error.response?.data || error.message);
+      setUser(null);
+      setIsAuth(false);
       setLoading(false);
     }
   }
@@ -91,16 +97,17 @@ export const UserContextProvider = ({ children }) => {
   useEffect(() => {
     fetchUser();
   }, []);
+
   return (
     <UserContext.Provider
       value={{
         user,
         setUser,
-        setIsAuth,
         isAuth,
-        loginUser,
+        setIsAuth,
         btnLoading,
         loading,
+        loginUser,
         registerUser,
         verifyOtp,
         fetchUser,
